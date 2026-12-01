@@ -194,7 +194,7 @@ internal class GyroProfileCard private constructor(
         val block = LinearLayout(context).apply { orientation = VERTICAL }
         block.addView(line)
         block.addView(invert, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
+            topMargin = dp(12)
         })
         return block
     }
