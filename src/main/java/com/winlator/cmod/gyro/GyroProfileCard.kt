@@ -9,8 +9,10 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.text.TextUtils
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -62,11 +64,11 @@ internal class GyroProfileCard private constructor(
 
         val devices = row()
         devices.setPadding(0, dp(14), 0, 0)
-        devices.addView(deviceColumn("gyro_target_left", 0, "leftX", "leftY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        devices.addView(gap(8))
-        devices.addView(deviceColumn("gyro_target_right", 1, "rightX", "rightY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        devices.addView(gap(8))
-        devices.addView(deviceColumn("gyro_target_mouse", 2, "mouseX", "mouseY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(deviceColumn("gyro_col_left", "Left", 0, "leftX", "leftY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(gap(6))
+        devices.addView(deviceColumn("gyro_col_right", "Right", 1, "rightX", "rightY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(gap(6))
+        devices.addView(deviceColumn("gyro_col_mouse", "Mouse", 2, "mouseX", "mouseY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(devices)
 
         deadzoneLabel = label("")
@@ -132,14 +134,17 @@ internal class GyroProfileCard private constructor(
         refreshLabels()
     }
 
-    private fun deviceColumn(titleName: String, kind: Int, xId: String, yId: String): LinearLayout {
+    private fun deviceColumn(titleName: String, fallback: String, kind: Int, xId: String, yId: String): LinearLayout {
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         column.addView(DeviceIcon(context, kind, themeColor("onSurface")))
         column.addView(TextView(context).apply {
-            text = context.gyroString(titleName)
+            val resolved = context.gyroString(titleName)
+            text = if (resolved == titleName) fallback else resolved
             setTextColor(themeColor("onSurfaceVariant"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER_HORIZONTAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         })
         column.addView(axisRow("X", xId))
         column.addView(axisRow("Y", yId))
@@ -149,35 +154,43 @@ internal class GyroProfileCard private constructor(
     private fun axisRow(axisName: String, id: String): LinearLayout {
         val axis = config.axis(id)
         val spinner = spinner()
-        val invert = switch(context.gyroString("gyro_invert"), axis.invert) { checked ->
-            config = config.withAxis(id, config.axis(id).copy(invert = checked))
-            callbacks.onChanged(config)
+        val invert = CheckBox(context).apply {
+            isChecked = axis.invert
+            minimumWidth = 0
+            minimumHeight = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            contentDescription = context.gyroString("gyro_invert")
+            visibility = if (axis.source == "none") INVISIBLE else VISIBLE
+            setOnCheckedChangeListener { _, checked ->
+                if (binding) return@setOnCheckedChangeListener
+                config = config.withAxis(id, config.axis(id).copy(invert = checked))
+                callbacks.onChanged(config)
+            }
         }
-        invert.visibility = if (axis.source == "none") GONE else VISIBLE
         select(spinner, axis.source)
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, itemId: Long) {
                 if (binding) return
                 val source = SOURCES[position]
                 config = config.withAxis(id, config.axis(id).copy(source = source))
-                invert.visibility = if (source == "none") GONE else VISIBLE
+                invert.visibility = if (source == "none") INVISIBLE else VISIBLE
                 callbacks.onChanged(config)
             }
 
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
         val line = row()
-        line.setPadding(0, dp(6), 0, 0)
+        line.setPadding(0, dp(4), 0, 0)
         line.addView(TextView(context).apply {
             text = axisName
             setTextColor(themeColor("onSurfaceVariant"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         })
-        line.addView(spinner, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        val block = LinearLayout(context).apply { orientation = VERTICAL }
-        block.addView(line)
-        block.addView(invert)
-        return block
+        line.addView(spinner, LayoutParams(0, dp(28), 1f))
+        line.addView(invert, LayoutParams(dp(24), dp(24)))
+        return line
     }
 
     private fun setMode(mode: String) {
@@ -283,23 +296,33 @@ internal class GyroProfileCard private constructor(
         return Spinner(context).apply {
             background = rounded(themeColor("surfaceVariant"), 8f, themeColor("outlineVariant"))
             setPopupBackgroundDrawable(rounded(themeColor("surface"), 12f, themeColor("outlineVariant")))
-            minimumHeight = dp(36)
+            minimumWidth = 0
+            minimumHeight = dp(28)
+            setPadding(0, 0, 0, 0)
             adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, labels) {
                 override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    return colorize(super.getView(position, convertView, parent), false)
+                    return compact(convertView, position, false)
                 }
 
                 override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    return colorize(super.getDropDownView(position, convertView, parent), true)
+                    return compact(convertView, position, true)
                 }
 
-                private fun colorize(view: View, dropdown: Boolean): View {
-                    (view as? TextView)?.apply {
-                        setTextColor(themeColor("onSurface"))
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                        if (dropdown) setBackgroundColor(themeColor("surface"))
-                    }
-                    return view
+                private fun compact(convertView: View?, position: Int, dropdown: Boolean): TextView {
+                    val text = (convertView as? TextView) ?: TextView(context)
+                    text.text = getItem(position)
+                    text.setTextColor(themeColor("onSurface"))
+                    text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    text.maxLines = 1
+                    text.ellipsize = TextUtils.TruncateAt.END
+                    text.gravity = Gravity.CENTER_VERTICAL
+                    text.setPadding(dp(6), 0, dp(14), 0)
+                    if (dropdown) text.setBackgroundColor(themeColor("surface"))
+                    text.layoutParams = android.widget.AbsListView.LayoutParams(
+                        LayoutParams.MATCH_PARENT,
+                        dp(if (dropdown) 36 else 28)
+                    )
+                    return text
                 }
             }
         }
