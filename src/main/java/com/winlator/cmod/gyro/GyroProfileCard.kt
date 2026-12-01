@@ -1,6 +1,7 @@
 package com.winlator.cmod.gyro
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.util.TypedValue
 import android.view.View
 import android.view.WindowManager
@@ -44,11 +45,7 @@ internal class GyroProfileCard private constructor(
         orientation = VERTICAL
         val pad = dp(14)
         setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(attrColor(android.R.attr.colorBackground))
-            setStroke(dp(1), attrColor(android.R.attr.textColorSecondary))
-        }
+        background = rounded(themeColor("surface"), 16f, themeColor("outlineVariant"))
 
         addView(title(context.gyroString("gyro_title")))
         addView(switch(context.gyroString("gyro_enabled"), config.enabled) { enabled ->
@@ -113,6 +110,9 @@ internal class GyroProfileCard private constructor(
 
         val recalibrate = Button(context).apply {
             text = context.gyroString("gyro_recalibrate")
+            isAllCaps = false
+            setTextColor(themeColor("onSurface"))
+            background = rounded(themeColor("surfaceVariant"), 12f, themeColor("outlineVariant"))
             setOnClickListener {
                 callbacks.onRecalibrate(windowRotation(context)) { neutral ->
                     config = config.copy(neutral = neutral)
@@ -254,7 +254,7 @@ internal class GyroProfileCard private constructor(
     private fun title(text: String): TextView {
         return TextView(context).apply {
             this.text = text
-            setTextColor(attrColor(android.R.attr.textColorPrimary))
+            setTextColor(themeColor("onSurface"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         }
     }
@@ -262,7 +262,7 @@ internal class GyroProfileCard private constructor(
     private fun label(text: String): TextView {
         return TextView(context).apply {
             this.text = text
-            setTextColor(attrColor(android.R.attr.textColorSecondary))
+            setTextColor(themeColor("onSurfaceVariant"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             val params = MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             params.topMargin = dp(10)
@@ -274,7 +274,7 @@ internal class GyroProfileCard private constructor(
         return Switch(context).apply {
             this.text = text
             isChecked = checked
-            setTextColor(attrColor(android.R.attr.textColorPrimary))
+            setTextColor(themeColor("onSurface"))
             setOnCheckedChangeListener { _, value ->
                 if (!binding) onChecked(value)
             }
@@ -283,17 +283,23 @@ internal class GyroProfileCard private constructor(
 
     private fun spinner(labels: List<String>): Spinner {
         return Spinner(context).apply {
+            background = rounded(themeColor("surfaceVariant"), 12f, themeColor("outlineVariant"))
+            setPopupBackgroundDrawable(rounded(themeColor("surface"), 12f, themeColor("outlineVariant")))
+            minimumHeight = dp(48)
             adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, labels) {
                 override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    return colorize(super.getView(position, convertView, parent))
+                    return colorize(super.getView(position, convertView, parent), false)
                 }
 
                 override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    return colorize(super.getDropDownView(position, convertView, parent))
+                    return colorize(super.getDropDownView(position, convertView, parent), true)
                 }
 
-                private fun colorize(view: View): View {
-                    (view as? TextView)?.setTextColor(attrColor(android.R.attr.textColorPrimary))
+                private fun colorize(view: View, dropdown: Boolean): View {
+                    (view as? TextView)?.apply {
+                        setTextColor(themeColor("onSurface"))
+                        if (dropdown) setBackgroundColor(themeColor("surface"))
+                    }
                     return view
                 }
             }
@@ -303,6 +309,8 @@ internal class GyroProfileCard private constructor(
     private fun seekBar(): SeekBar {
         return SeekBar(context).apply {
             max = 50
+            progressTintList = ColorStateList.valueOf(themeColor("primary"))
+            progressBackgroundTintList = ColorStateList.valueOf(themeColor("surfaceVariant"))
         }
     }
 
@@ -312,6 +320,26 @@ internal class GyroProfileCard private constructor(
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radiusDp: Float, stroke: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            cornerRadius = dp(radiusDp)
+            setColor(color)
+            setStroke(dp(1), stroke)
+        }
+    }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
+    /** Same surface tones as the Compose cards. The window background is darker. */
+    private fun themeColor(name: String): Int {
+        return try {
+            val theme = Class.forName("com.winlator.cmod.ui.theme.WinlatorLegacyTheme")
+            theme.getMethod(name, Context::class.java).invoke(null, context) as Int
+        } catch (_: Exception) {
+            attrColor(android.R.attr.colorBackground)
+        }
+    }
 
     private fun attrColor(attr: Int): Int {
         val typed = TypedValue()
