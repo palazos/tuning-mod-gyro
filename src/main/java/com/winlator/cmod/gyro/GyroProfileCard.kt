@@ -155,14 +155,16 @@ internal class GyroProfileCard private constructor(
         val axis = config.axis(id)
         val spinner = spinner()
         val invert = CheckBox(context).apply {
+            text = context.gyroString("gyro_invert")
+            setTextColor(themeColor("onSurface"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             isChecked = axis.invert
             minimumWidth = 0
             minimumHeight = 0
             minWidth = 0
             minHeight = 0
             setPadding(0, 0, 0, 0)
-            contentDescription = context.gyroString("gyro_invert")
-            visibility = if (axis.source == "none") INVISIBLE else VISIBLE
+            visibility = if (axis.source == "none") GONE else VISIBLE
             setOnCheckedChangeListener { _, checked ->
                 if (binding) return@setOnCheckedChangeListener
                 config = config.withAxis(id, config.axis(id).copy(invert = checked))
@@ -175,7 +177,7 @@ internal class GyroProfileCard private constructor(
                 if (binding) return
                 val source = SOURCES[position]
                 config = config.withAxis(id, config.axis(id).copy(source = source))
-                invert.visibility = if (source == "none") INVISIBLE else VISIBLE
+                invert.visibility = if (source == "none") GONE else VISIBLE
                 callbacks.onChanged(config)
             }
 
@@ -189,8 +191,10 @@ internal class GyroProfileCard private constructor(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         })
         line.addView(spinner, LayoutParams(0, dp(28), 1f))
-        line.addView(invert, LayoutParams(dp(24), dp(24)))
-        return line
+        val block = LinearLayout(context).apply { orientation = VERTICAL }
+        block.addView(line)
+        block.addView(invert)
+        return block
     }
 
     private fun setMode(mode: String) {
