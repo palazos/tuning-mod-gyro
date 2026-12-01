@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -137,8 +138,11 @@ internal class GyroProfileCard private constructor(
     }
 
     private fun deviceHeader(titleName: String, fallback: String, kind: Int): LinearLayout {
-        val column = LinearLayout(context).apply { orientation = VERTICAL }
-        column.addView(DeviceIcon(context, kind, themeColor("onSurface")))
+        val column = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        column.addView(DeviceIcon(context, kind, themeColor("onSurface")), LayoutParams(dp(36), dp(36)))
         column.addView(TextView(context).apply {
             val resolved = context.gyroString(titleName)
             text = if (resolved == titleName) fallback else resolved
@@ -147,6 +151,7 @@ internal class GyroProfileCard private constructor(
             gravity = Gravity.CENTER_HORIZONTAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         })
         return column
     }
@@ -443,8 +448,12 @@ private class DeviceIcon(context: Context, private val kind: Int, color: Int) : 
         }
         canvas.drawCircle(cx, cy, radius, paint)
         paint.style = Paint.Style.FILL
-        val knob = if (kind == 0) cx - radius * 0.35f else cx + radius * 0.35f
-        canvas.drawCircle(knob, cy, radius * 0.38f, paint)
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.textSize = radius * 1.15f
+        val letter = if (kind == 0) "L" else "R"
+        val metrics = paint.fontMetrics
+        canvas.drawText(letter, cx, cy - (metrics.ascent + metrics.descent) / 2f, paint)
     }
 }
 
