@@ -64,12 +64,14 @@ internal class GyroProfileCard private constructor(
 
         val devices = row()
         devices.setPadding(0, dp(14), 0, 0)
-        devices.addView(deviceColumn("gyro_col_left", "Left", 0, "leftX", "leftY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(deviceHeader("gyro_col_left", "Left", 0), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         devices.addView(gap(6))
-        devices.addView(deviceColumn("gyro_col_right", "Right", 1, "rightX", "rightY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(deviceHeader("gyro_col_right", "Right", 1), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         devices.addView(gap(6))
-        devices.addView(deviceColumn("gyro_col_mouse", "Mouse", 2, "mouseX", "mouseY"), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        devices.addView(deviceHeader("gyro_col_mouse", "Mouse", 2), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(devices)
+        addAxisBand("X", listOf("leftX", "rightX", "mouseX"))
+        addAxisBand("Y", listOf("leftY", "rightY", "mouseY"))
 
         deadzoneLabel = label("")
         scaleLabel = label("")
@@ -134,7 +136,7 @@ internal class GyroProfileCard private constructor(
         refreshLabels()
     }
 
-    private fun deviceColumn(titleName: String, fallback: String, kind: Int, xId: String, yId: String): LinearLayout {
+    private fun deviceHeader(titleName: String, fallback: String, kind: Int): LinearLayout {
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         column.addView(DeviceIcon(context, kind, themeColor("onSurface")))
         column.addView(TextView(context).apply {
@@ -146,57 +148,83 @@ internal class GyroProfileCard private constructor(
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
-        column.addView(axisRow("X", xId))
-        column.addView(axisRow("Y", yId))
         return column
     }
 
-    private fun axisRow(axisName: String, id: String): LinearLayout {
-        val axis = config.axis(id)
-        val spinner = spinner()
-        val invert = CheckBox(context).apply {
-            text = context.gyroString("gyro_invert")
-            setTextColor(themeColor("onSurface"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            isChecked = axis.invert
-            minimumWidth = 0
-            minimumHeight = 0
-            minWidth = 0
-            minHeight = 0
-            setPadding(0, 0, 0, 0)
-            visibility = if (axis.source == "none") GONE else VISIBLE
-            setOnCheckedChangeListener { _, checked ->
-                if (binding) return@setOnCheckedChangeListener
-                config = config.withAxis(id, config.axis(id).copy(invert = checked))
-                callbacks.onChanged(config)
+    /** One picker row for all three devices, then one Invert row, so the next axis stays level. */
+    private fun addAxisBand(axisName: String, ids: List<String>) {
+        val pickers = row()
+        pickers.setPadding(0, dp(8), 0, 0)
+        val inverts = row()
+        val boxes = ArrayList<CheckBox>(ids.size)
+        ids.forEachIndexed { index, id ->
+            if (index > 0) {
+                pickers.addView(gap(6))
+                inverts.addView(gap(6))
             }
+            pickers.addView(axisPicker(axisName, id) { refreshInvertBand(ids, boxes, inverts) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            val box = invertBox(id)
+            boxes.add(box)
+            inverts.addView(box, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
-        select(spinner, axis.source)
+        addView(pickers)
+        addView(inverts, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        })
+        refreshInvertBand(ids, boxes, inverts)
+    }
+
+    private fun refreshInvertBand(ids: List<String>, boxes: List<CheckBox>, band: View) {
+        var any = false
+        ids.forEachIndexed { index, id ->
+            val active = config.axis(id).source != "none"
+            boxes[index].visibility = if (active) VISIBLE else INVISIBLE
+            if (active) any = true
+        }
+        band.visibility = if (any) VISIBLE else GONE
+    }
+
+    private fun axisPicker(axisName: String, id: String, onSource: () -> Unit): LinearLayout {
+        val spinner = spinner()
+        select(spinner, config.axis(id).source)
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, itemId: Long) {
                 if (binding) return
-                val source = SOURCES[position]
-                config = config.withAxis(id, config.axis(id).copy(source = source))
-                invert.visibility = if (source == "none") GONE else VISIBLE
+                config = config.withAxis(id, config.axis(id).copy(source = SOURCES[position]))
+                onSource()
                 callbacks.onChanged(config)
             }
 
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
         val line = row()
-        line.setPadding(0, dp(4), 0, 0)
         line.addView(TextView(context).apply {
             text = axisName
             setTextColor(themeColor("onSurfaceVariant"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         })
         line.addView(spinner, LayoutParams(0, dp(28), 1f))
-        val block = LinearLayout(context).apply { orientation = VERTICAL }
-        block.addView(line)
-        block.addView(invert, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-        })
-        return block
+        return line
+    }
+
+    private fun invertBox(id: String): CheckBox {
+        return CheckBox(context).apply {
+            text = context.gyroString("gyro_invert")
+            setTextColor(themeColor("onSurface"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            isChecked = config.axis(id).invert
+            minimumWidth = 0
+            minimumHeight = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            setOnCheckedChangeListener { _, checked ->
+                if (binding) return@setOnCheckedChangeListener
+                config = config.withAxis(id, config.axis(id).copy(invert = checked))
+                callbacks.onChanged(config)
+            }
+        }
     }
 
     private fun setMode(mode: String) {
