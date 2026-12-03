@@ -1,25 +1,15 @@
-# tuning-mod-gyro
+# Gyroscope Controls
 
-Winlator Tuning **Gyroscope Controls** module.
+Moves the stick axes and the mouse with the phone's tilt. Each axis picks its own tilt, so the left stick, the right stick and the mouse can be used together.
 
-## Dual purpose
+Install it from Tuning Modules. Open Input Controls, pick a profile, and the Gyroscope card shows up.
 
-1. **Development / sync** — Kotlin implementation of tilt and gyro aim for a selected Input Controls profile.
-2. **On-demand install** — users install `gyro-module.zip` from GitHub Releases via **Tuning Modules**.
+![Gyroscope on the RTS profile, Rate mode](docs/input-controls.png)
 
-## Installable package (`gyro-module.zip`)
+- Hold keeps the stick deflected, and keeps moving the mouse, until you level the phone.
+- Rate only has a value while the phone is rotating. Still, even if it stays tilted, that axis goes back to zero and the mouse stops.
+- Left, Right and Mouse each have an X and a Y: Roll, Pitch, Yaw or None, and Invert when you want it the other way.
+- Deadzone and the angle to full deflection are shared. Deadzone applies to the gyro. A physical stick keeps its own.
+- Recalibrate makes the current orientation the center. It confirms with Recalibrated. In a game the button is under the profile, in the Input panel, while that profile has the gyro on.
 
-```
-module.json
-runtime.jar          # classes.dex
-```
-
-No native libraries. The profile card strings, the in-game Recalibrate row, and the player-1 stick mix stay in the product APK. The module attaches when it is installed. Its settings are stored per profile outside the `.icp` file, so profile import and export do not carry them.
-
-Package version stays **0.1.0** unless the product explicitly bumps it.
-
-## Product wiring
-
-- Catalog id: `gyro`
-- Install path: `files/tuning-modules/gyro/`
-- APK keeps SPI (`gyro-api`) and `GyroBridge` only
+A new profile starts with Pitch on the left stick and Roll on the right stick. Imported and exported profiles do not include these settings.
