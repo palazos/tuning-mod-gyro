@@ -68,6 +68,11 @@ internal class GyroRuntime(context: Context) {
             if (profileId == this.profileId) {
                 config = updated
                 sensors.setNeutral(neutral)
+                if (updated.drivesMouse()) {
+                    remX = 0f
+                    remY = 0f
+                    host?.centerPointer()
+                }
             }
             onNeutral(neutral)
             val label = appContext.gyroText("gyro_recalibrated", "Recalibrated")
