@@ -35,9 +35,15 @@ internal class GyroProfileCard private constructor(
     private val holdButton: Button
     private val rateButton: Button
     private val deadzoneLabel: TextView
-    private val scaleLabel: TextView
+    private val horizontalLabel: TextView
+    private val verticalLabel: TextView
+    private val curveLabel: TextView
+    private val rangeLabel: TextView
     private val deadzoneBar: SeekBar
-    private val scaleBar: SeekBar
+    private val horizontalBar: SeekBar
+    private val verticalBar: SeekBar
+    private val curveBar: SeekBar
+    private val details: LinearLayout
     init {
         orientation = VERTICAL
         val pad = dp(14)
@@ -48,9 +54,15 @@ internal class GyroProfileCard private constructor(
         head.addView(title(context.gyroString("gyro_title")), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         head.addView(switch(context.gyroString("gyro_enabled"), config.enabled) { enabled ->
             config = config.copy(enabled = enabled)
+            showDetails()
             callbacks.onChanged(config)
         })
         addView(head)
+        details = LinearLayout(context).apply { orientation = VERTICAL }
+        addView(details)
+        details.addView(recommendation(), MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+        })
 
         val modes = row()
         modes.setPadding(0, dp(12), 0, 0)
@@ -59,7 +71,7 @@ internal class GyroProfileCard private constructor(
         modes.addView(holdButton, LayoutParams(0, dp(40), 1f))
         modes.addView(gap(8))
         modes.addView(rateButton, LayoutParams(0, dp(40), 1f))
-        addView(modes)
+        details.addView(modes)
         holdButton.setOnClickListener { setMode("hold") }
         rateButton.setOnClickListener { setMode("rate") }
 
@@ -70,37 +82,52 @@ internal class GyroProfileCard private constructor(
         devices.addView(deviceHeader("gyro_col_right", "Right", 1), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         devices.addView(gap(6))
         devices.addView(deviceHeader("gyro_col_mouse", "Mouse", 2), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(devices)
+        details.addView(devices)
         addAxisBand("X", listOf("leftX", "rightX", "mouseX"))
         addAxisBand("Y", listOf("leftY", "rightY", "mouseY"))
 
         deadzoneLabel = label("")
-        scaleLabel = label("")
+        horizontalLabel = label("")
+        verticalLabel = label("")
+        curveLabel = label("")
+        rangeLabel = label("")
         deadzoneBar = seekBar()
-        scaleBar = seekBar()
-        addView(deadzoneLabel)
-        addView(deadzoneBar)
-        addView(scaleLabel)
-        addView(scaleBar)
+        horizontalBar = seekBar()
+        verticalBar = seekBar()
+        curveBar = seekBar()
+        details.addView(deadzoneLabel)
+        details.addView(deadzoneBar)
+        details.addView(horizontalLabel)
+        details.addView(horizontalBar)
+        details.addView(verticalLabel)
+        details.addView(verticalBar)
+        details.addView(curveLabel)
+        details.addView(curveBar)
+        details.addView(rangeLabel)
 
-        val recalibrate = Button(context).apply {
-            text = context.gyroString("gyro_recalibrate")
+        val calibrate = Button(context).apply {
+            text = context.gyroString("gyro_calibrate")
             isAllCaps = false
             setTextColor(themeColor("onSurface"))
             background = rounded(themeColor("surfaceVariant"), 12f, themeColor("outlineVariant"))
             setOnClickListener {
-                callbacks.onRecalibrate(windowRotation(context)) { neutral ->
-                    config = config.copy(neutral = neutral)
+                GyroCalibrateDialog.show(context, config, { windowRotation(context) }) { updated ->
+                    config = updated
+                    refreshLabels()
+                    callbacks.onChanged(config)
                 }
             }
         }
-        addView(recalibrate, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        details.addView(calibrate, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
         })
+        showDetails()
 
         paintMode()
         deadzoneBar.max = 50
         deadzoneBar.progress = (config.deadzone * 100f).toInt().coerceIn(0, 50)
+        curveBar.max = GyroMath.curveSteps()
+        curveBar.progress = GyroMath.curveProgress(config.stickCurve)
         showScale()
         binding = false
 
@@ -117,14 +144,12 @@ internal class GyroProfileCard private constructor(
                 if (!binding) callbacks.onChanged(config)
             }
         })
-        scaleBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        horizontalBar.setOnSeekBarChangeListener(scaleListener(vertical = false))
+        verticalBar.setOnSeekBarChangeListener(scaleListener(vertical = true))
+        curveBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser || binding) return
-                config = if (config.rate) {
-                    config.copy(rateDegrees = progress + 20f)
-                } else {
-                    config.copy(holdDegrees = progress + 5f)
-                }
+                config = config.copy(stickCurve = GyroMath.curveAt(progress))
                 refreshLabels()
             }
 
@@ -135,6 +160,62 @@ internal class GyroProfileCard private constructor(
             }
         })
         refreshLabels()
+    }
+
+    private fun rangeText(name: String, positive: Float, negative: Float): String? {
+        if (positive < GyroMath.MIN_LOCK_DEGREES && negative < GyroMath.MIN_LOCK_DEGREES) return null
+        return "$name ${positive.toInt()}° / ${negative.toInt()}°"
+    }
+
+    private fun showDetails() {
+        details.visibility = if (config.enabled) VISIBLE else GONE
+    }
+
+    private fun recommendation(): LinearLayout {
+        val box = LinearLayout(context).apply {
+            orientation = VERTICAL
+            val pad = dp(12)
+            setPadding(pad, pad, pad, pad)
+            background = rounded(themeColor("background"), 12f, themeColor("outlineVariant"))
+        }
+        box.addView(noteText(context.gyroString("gyro_recommend_orientation"), bold = false, muted = false))
+        val columns = row()
+        columns.setPadding(0, dp(8), 0, 0)
+        columns.addView(recommendColumn(
+            context.gyroString("gyro_recommend_fps"),
+            context.gyroString("gyro_recommend_fps_x"),
+            context.gyroString("gyro_recommend_fps_y")
+        ), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        columns.addView(gap(8))
+        columns.addView(recommendColumn(
+            context.gyroString("gyro_recommend_race"),
+            context.gyroString("gyro_recommend_race_x"),
+            context.gyroString("gyro_recommend_race_y")
+        ), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(columns)
+        box.addView(noteText(context.gyroString("gyro_recommend_change"), bold = false, muted = true), MarginLayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        return box
+    }
+
+    private fun recommendColumn(heading: String, x: String, y: String): LinearLayout {
+        return LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(noteText(heading, bold = true, muted = false))
+            addView(noteText(x, bold = false, muted = true))
+            addView(noteText(y, bold = false, muted = true))
+        }
+    }
+
+    private fun noteText(text: String, bold: Boolean, muted: Boolean): TextView {
+        return TextView(context).apply {
+            this.text = text
+            setTextColor(themeColor(if (muted) "onSurfaceVariant" else "onSurface"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bold) 13f else 12f)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
     }
 
     private fun deviceHeader(titleName: String, fallback: String, kind: Int): LinearLayout {
@@ -172,8 +253,8 @@ internal class GyroProfileCard private constructor(
             boxes.add(box)
             inverts.addView(box, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
-        addView(pickers)
-        addView(inverts, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        details.addView(pickers)
+        details.addView(inverts, MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(12)
             bottomMargin = dp(12)
         })
@@ -253,24 +334,54 @@ internal class GyroProfileCard private constructor(
         )
     }
 
-    private fun showScale() {
-        if (config.rate) {
-            scaleBar.max = 340
-            scaleBar.progress = (config.rateDegrees - 20f).toInt().coerceIn(0, 340)
-        } else {
-            scaleBar.max = 85
-            scaleBar.progress = (config.holdDegrees - 5f).toInt().coerceIn(0, 85)
+    private fun scaleListener(vertical: Boolean): SeekBar.OnSeekBarChangeListener {
+        return object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || binding) return
+                config = if (config.rate) {
+                    val degrees = 360f - progress
+                    if (vertical) config.copy(rateDegreesY = degrees) else config.copy(rateDegreesX = degrees)
+                } else {
+                    val degrees = 90f - progress
+                    if (vertical) config.copy(holdDegreesY = degrees) else config.copy(holdDegreesX = degrees)
+                }
+                refreshLabels()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                if (!binding) callbacks.onChanged(config)
+            }
         }
+    }
+
+    private fun showScale() {
+        val max = if (config.rate) 340 else 85
+        val full = if (config.rate) 360f else 90f
+        horizontalBar.max = max
+        verticalBar.max = max
+        val horizontal = if (config.rate) config.rateDegreesX else config.holdDegreesX
+        val vertical = if (config.rate) config.rateDegreesY else config.holdDegreesY
+        horizontalBar.progress = (full - horizontal).toInt().coerceIn(0, max)
+        verticalBar.progress = (full - vertical).toInt().coerceIn(0, max)
         refreshLabels()
     }
 
     private fun refreshLabels() {
         deadzoneLabel.text = "${context.gyroString("gyro_deadzone")} ${(config.deadzone * 100f).toInt()}%"
-        scaleLabel.text = if (config.rate) {
-            "${context.gyroString("gyro_rate_scale")} ${config.rateDegrees.toInt()}"
-        } else {
-            "${context.gyroString("gyro_hold_scale")} ${config.holdDegrees.toInt()}"
-        }
+        val horizontal = if (config.rate) config.rateDegreesX else config.holdDegreesX
+        val vertical = if (config.rate) config.rateDegreesY else config.holdDegreesY
+        horizontalLabel.text = "Sensitivity X ${GyroMath.sensitivity(config.rate, horizontal)}"
+        verticalLabel.text = "Sensitivity Y ${GyroMath.sensitivity(config.rate, vertical)}"
+        curveLabel.text = "${context.gyroString("gyro_curve")} ${GyroMath.curveText(config.stickCurve)}"
+        val recorded = listOfNotNull(
+            rangeText("Roll", config.rollPositive, config.rollNegative),
+            rangeText("Pitch", config.pitchPositive, config.pitchNegative),
+            rangeText("Yaw", config.yawPositive, config.yawNegative)
+        ).joinToString("\n")
+        rangeLabel.text = recorded
+        rangeLabel.visibility = if (recorded.isEmpty()) GONE else VISIBLE
     }
 
     private fun row(): LinearLayout {
@@ -457,7 +568,7 @@ private class DeviceIcon(context: Context, private val kind: Int, color: Int) : 
     }
 }
 
-private fun Context.gyroString(name: String): String {
+internal fun Context.gyroString(name: String): String {
     val id = resources.getIdentifier(name, "string", packageName)
     return if (id != 0) getString(id) else name
 }
