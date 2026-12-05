@@ -9,7 +9,9 @@ Install it from Tuning Modules. Open Input Controls, pick a profile, and the Gyr
 - Hold keeps the stick deflected, and keeps moving the mouse, until you level the phone.
 - Rate only has a value while the phone is rotating. Still, even if it stays tilted, that axis goes back to zero and the mouse stops.
 - Left, Right and Mouse each have an X and a Y: Roll, Pitch, Yaw or None, and Invert when you want it the other way.
-- Deadzone and the angle to full deflection are shared. Deadzone applies to the gyro. A physical stick keeps its own.
-- Recalibrate makes the current orientation the center. It confirms with Recalibrated. In a game the button is under the profile, in the Input panel, while that profile has the gyro on.
+- Lowering the right side moves a stick to the right.
+- Deadzone applies to the gyro. A physical stick keeps its own. Curve, on Hold sticks, softens a small tilt and still reaches full lock. Rate and the mouse stay linear.
+- Calibrate Sticks saves your playing position as the center, then the tilt where each stick direction is full. The mouse keeps Sensitivity.
+- Recalibrate, under the profile in the in-game Input panel, makes the current orientation the center. It does not change the angles from Calibrate Sticks, and it confirms with Recalibrated. If the profile moves the mouse, the pointer goes to the center of the screen.
 
 A new profile starts with Pitch on the left stick and Roll on the right stick. Imported and exported profiles do not include these settings.
